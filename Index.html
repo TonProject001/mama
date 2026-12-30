@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>เกมจับคู่การ์ดแม่จิ๋ม</title>
+    <!-- นำเข้า Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- นำเข้าฟอนต์ภาษาไทย Prompt และ Sarabun เพื่อความอ่านง่ายสูงสุดสำหรับผู้สูงอายุ -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* ตั้งค่าฟอนต์หลักและป้องกันดีเลย์จากการแตะบนมือถือ */
+        body {
+            font-family: 'Prompt', 'Sarabun', sans-serif;
+            background-color: #FDF8F0; /* สีพื้นหลังโทนครีมพาสเทล สบายตา */
+            color: #2D3748;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+            overflow-x: hidden;
+        }
+
+        /* คอนเทนเนอร์ของการ์ดสำหรับเอฟเฟกต์ 3D Flip */
+        .card-container {
+            perspective: 1000px;
+            aspect-ratio: 3 / 3.8;
+        }
+
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            transition: transform 0.5s cubic-bezier(0.4, 0.2, 0.2, 1);
+            transform-style: preserve-3d;
+            cursor: pointer;
+        }
+
+        .card-container.flipped .card-inner,
+        .card-container.matched .card-inner {
+            transform: rotateY(180deg);
+        }
+
+        .card-front, .card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            -webkit-backface-visibility: hidden;
+            backface-visibility: hidden;
+            border-radius: 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+
+        /* ด้านหลังการ์ด (ตอนคว่ำ) โทนเขียวอบอุ่นตัดขอบทองอ่อน */
+        .card-front {
+            background: linear-gradient(135deg, #2C7A7B 0%, #38A169 100%);
+            border: 3px solid #FEFCBF;
+            color: white;
+        }
+
+        /* ด้านหน้าการ์ด (ตอนหงายแสดงรูป) */
+        .card-back {
+            background-color: #FFFFFF;
+            border: 3px solid #E2E8F0;
+            transform: rotateY(180deg);
+            padding: 4px;
+        }
+
+        /* แอนิเมชันเมื่อจับคู่ถูกต้อง */
+        .card-container.matched .card-back {
+            background-color: #F0FFF4;
+            border-color: #48BB78;
+            animation: matchPulse 0.6s ease-out;
+        }
+
+        @keyframes matchPulse {
+            0% { transform: rotateY(180deg) scale(1); }
+            50% { transform: rotateY(180deg) scale(1.08); box-shadow: 0 0 18px rgba(72, 187, 120, 0.7); }
+            100% { transform: rotateY(180deg) scale(1); }
+        }
+
+        /* ปุ่มกดนุ่มนวลมีมิติ เหมาะกับการสัมผัสบนมือถือ */
+        .btn-senior {
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+            box-shadow: 0 5px 0 rgba(0, 0, 0, 0.18);
+        }
+        .btn-senior:active {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.18);
+        }
+
+        /* แอนิเมชันสำหรับหน้าต่างแสดงความยินดี */
+        .modal-pop {
+            animation: popIn 0.55s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        @keyframes popIn {
+            0% { opacity: 0; transform: scale(0.6) translateY(30px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+
+        /* แอนิเมชันดาววิบวับ */
+        @keyframes twinkle {
+            0%, 100% { transform: scale(1) rotate(0deg); opacity: 1; }
+            50% { transform: scale(1.3) rotate(15deg); opacity: 0.75; }
+        }
+        .animate-twinkle {
+            animation: twinkle 1.4s ease-in-out infinite;
+        }
+        .animate-twinkle-delay {
+            animation: twinkle 1.8s ease-in-out infinite 0.4s;
+        }
+
+        /* แสงเรืองรอบกล่องรางวัล */
+        .victory-glow {
+            box-shadow: 0 0 35px rgba(246, 224, 94, 0.85), 0 20px 25px -5px rgba(0, 0, 0, 0.2);
+        }
+
+        /* Canvas สำหรับพลุกระดาษ (Confetti) */
+        #confetti-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 60;
+        }
+
+        /* ปรับขนาดตัวอักษร Emoji ให้พอดีทุกหน้าจอ */
+        .card-emoji {
+            font-size: clamp(2rem, 8.8vw, 3.6rem);
+            line-height: 1.1;
+        }
+        .card-label {
+            font-size: clamp(0.75rem, 3vw, 1.05rem);
+            font-weight: 600;
+            color: #1A202C;
+            margin-top: 2px;
+            line-height: 1.15;
+            font-family: 'Sarabun', 'Prompt', sans-serif;
+        }
+
+        /* ปรับ Scrollbar ประวัติให้ดูสะอาดตา */
+        .history-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .history-scroll::-webkit-scrollbar-track {
+            background: #FEFCE8;
+            border-radius: 10px;
+        }
+        .history-scroll::-webkit-scrollbar-thumb {
+            background: #D69E2E;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-2 sm:p-4">
+
+    <!-- Canvas สำหรับแสดงเอฟเฟกต์พลุกระดาษ Confetti -->
+    <canvas id="confetti-canvas"></canvas>
+
+    <!-- ==================== 1. หน้าแรก (Home Screen) ==================== -->
+    <div id="start-screen" class="w-full max-w-md bg-white rounded-3xl shadow-xl p-5 sm:p-7 text-center border-4 border-amber-200 relative">
+        
+        <!-- ปุ่มเปิด/ปิดเสียงมุมขวาบน -->
+        <div class="flex justify-end mb-1">
+            <button class="sound-toggle-btn flex items-center gap-1.5 bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold py-2 px-3 rounded-xl text-base transition-colors border border-amber-300" aria-label="เปิดหรือปิดเสียง">
+                <span class="sound-icon text-xl">🔊</span>
+                <span class="sound-text">เสียงเปิด</span>
+            </button>
+        </div>
+
+        <div class="text-5xl sm:text-6xl mb-2">🌸🧠✨</div>
+        <h1 class="text-3xl sm:text-4xl font-bold text-teal-800 mb-2 leading-snug">
+            เกมจับคู่การ์ด<br><span class="text-orange-600">แม่จิ๋ม</span>
+        </h1>
+        <p class="text-lg text-gray-600 mb-5 font-medium">
+            ฝึกความจำเพลิดเพลิน จับคู่ภาพ 10 คู่
+        </p>
+
+        <!-- กล่องสถิติที่บันทึกไว้ในเครื่อง (localStorage) -->
+        <div class="bg-amber-50 border-2 border-amber-200 rounded-2xl p-4 mb-6 text-left shadow-inner">
+            <div class="flex items-center justify-between border-b border-amber-200 pb-2.5 mb-2.5">
+                <span class="text-lg font-semibold text-amber-900 flex items-center gap-2">
+                    <span>🏆</span> จำนวนครั้งที่เล่นจบสำเร็จ:
+                </span>
+                <span class="text-2xl font-bold text-teal-700 bg-white px-3 py-0.5 rounded-xl border border-amber-200">
+                    <span id="home-total-wins">0</span> ครั้ง
+                </span>
+            </div>
+
+            <div>
+                <div class="flex items-center justify-between mb-2">
+                    <h2 class="text-base sm:text-lg font-semibold text-amber-900 flex items-center gap-1.5">
+                        <span>⏱️</span> ประวัติเวลาที่ใช้ในแต่ละรอบ
+                    </h2>
+                    <button id="toggle-history-btn" class="text-sm font-semibold text-teal-700 hover:text-teal-900 underline">
+                        ซ่อนประวัติ
+                    </button>
+                </div>
+                
+                <div id="history-container" class="history-scroll max-h-36 overflow-y-auto bg-white rounded-xl p-2.5 border border-amber-100 space-y-1.5 text-base">
+                    <!-- รายการประวัติจะถูกสร้างด้วย JavaScript -->
+                </div>
+            </div>
+        </div>
+
+        <!-- ปุ่มเริ่มเล่นขนาดใหญ่ -->
+        <button id="start-btn" class="btn-senior w-full bg-gradient-to-r from-teal-600 to-green-600 hover:from-teal-700 hover:to-green-700 text-white text-2xl sm:text-3xl font-bold py-4 sm:py-5 px-6 rounded-2xl flex items-center justify-center gap-2">
+            <span>▶️</span>
+            <span>เริ่มเล่นเลย</span>
+        </button>
+    </div>
+
+    <!-- ==================== 2. หน้าเล่นเกม (Game Screen) ==================== -->
+    <div id="game-screen" class="hidden w-full max-w-lg md:max-w-xl flex flex-col items-center">
+        
+        <!-- แถบข้อมูลด้านบน (ไม่มีการแสดงตัวจับเวลาตามคำขอ เพื่อไม่ให้กดดัน) -->
+        <header class="w-full flex items-center justify-between bg-white rounded-2xl shadow-md px-3 sm:px-4 py-2.5 mb-2.5 border-2 border-amber-200">
+            <div class="flex items-center gap-1.5 sm:gap-2">
+                <span class="text-2xl">🌸</span>
+                <div class="text-base sm:text-xl font-bold text-teal-900">
+                    จับคู่ได้แล้ว: <span id="score-display" class="text-2xl sm:text-3xl text-orange-600">0</span> / 10 คู่
+                </div>
+            </div>
+
+            <!-- ปุ่มเปิด/ปิดเสียง -->
+            <button class="sound-toggle-btn flex items-center gap-1 bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold py-1.5 px-2.5 sm:px-3 rounded-xl text-sm sm:text-base transition-colors border border-amber-300" aria-label="เปิดหรือปิดเสียง">
+                <span class="sound-icon text-lg">🔊</span>
+                <span class="sound-text">เสียงเปิด</span>
+            </button>
+        </header>
+
+        <!-- ตารางการ์ด 4 คอลัมน์ x 5 แถว (20 ใบ) พอดีหน้าจอมือถือ -->
+        <main id="game-board" class="w-full grid grid-cols-4 gap-2 sm:gap-2.5 mb-3">
+            <!-- การ์ดจะถูกสร้างด้วย JavaScript -->
+        </main>
+
+        <!-- แถบปุ่มควบคุมด้านล่าง -->
+        <footer class="w-full flex justify-center gap-3 sm:gap-4 mt-1">
+            <button id="home-btn" class="btn-senior flex-1 max-w-[180px] bg-teal-600 hover:bg-teal-700 text-white text-lg sm:text-xl font-bold py-3 px-4 rounded-2xl flex items-center justify-center gap-1.5">
+                <span>🏠</span>
+                <span>กลับหน้าแรก</span>
+            </button>
+            <button id="restart-btn" class="btn-senior flex-1 max-w-[180px] bg-orange-500 hover:bg-orange-600 text-white text-lg sm:text-xl font-bold py-3 px-4 rounded-2xl flex items-center justify-center gap-1.5">
+                <span>🔄</span>
+                <span>เริ่มใหม่</span>
+            </button>
+        </footer>
+    </div>
+
+    <!-- ==================== 3. หน้าแสดงความยินดีสุดอลังการ (Victory Celebration Modal) ==================== -->
+    <div id="victory-modal" class="hidden fixed inset-0 bg-black bg-opacity-60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+        <div class="modal-pop victory-glow bg-gradient-to-b from-amber-50 via-white to-green-50 rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center border-4 border-yellow-400 relative overflow-hidden">
+            
+            <!-- ดาววิบวับประดับมุม -->
+            <div class="absolute top-3 left-4 text-3xl animate-twinkle">✨</div>
+            <div class="absolute top-4 right-4 text-3xl animate-twinkle-delay">🌟</div>
+            <div class="absolute bottom-24 left-3 text-2xl animate-twinkle-delay">⭐</div>
+            <div class="absolute bottom-28 right-3 text-2xl animate-twinkle">✨</div>
+
+            <div class="text-6xl mb-2">🎉🏆👏</div>
+            <h2 class="text-2xl sm:text-3xl font-bold text-orange-600 mb-1 leading-snug">
+                🎉 เก่งมากเลยค่ะแม่จิ๋ม! 🎉
+            </h2>
+            <p class="text-lg sm:text-xl font-semibold text-green-700 mb-4">
+                ยินดีด้วย! จับคู่ครบแล้ว 10 คู่!
+            </p>
+
+            <!-- กล่องสรุปเวลาที่ใช้ไปในรอบนี้ (เพิ่งแสดงเมื่อเล่นจบ) -->
+            <div class="bg-white border-2 border-amber-300 rounded-2xl p-4 mb-5 shadow-sm">
+                <div class="text-base text-gray-600 font-medium mb-1">เวลาที่ใช้ไป</div>
+                <div id="victory-time-display" class="text-2xl sm:text-3xl font-bold text-teal-700 mb-3">
+                    0 นาที 0 วินาที
+                </div>
+                <div class="border-t border-amber-200 pt-2.5 text-base sm:text-lg font-semibold text-amber-900">
+                    เล่นจบสำเร็จสะสมทั้งหมด: <span id="victory-total-wins" class="text-xl text-orange-600 font-bold">1</span> ครั้ง
+                </div>
+            </div>
+
+            <!-- ปุ่มใหญ่ 2 ปุ่ม -->
+            <div class="flex flex-col gap-3">
+                <button id="play-again-btn" class="btn-senior w-full bg-gradient-to-r from-green-600 to-teal-600 hover:from-green-700 hover:to-teal-700 text-white text-2xl font-bold py-3.5 px-6 rounded-2xl">
+                    🔄 เล่นอีกรอบ
+                </button>
+                <button id="victory-home-btn" class="btn-senior w-full bg-amber-400 hover:bg-amber-500 text-amber-950 text-xl font-bold py-3 px-6 rounded-2xl">
+                    🏠 กลับหน้าแรก
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ข้อมูลรูปภาพ Emoji และชื่อภาษาไทยทั้ง 10 คู่
+         * เลือกสิ่งที่คุ้นเคย สีสันสดใส ชัดเจน เหมาะสำหรับผู้สูงอายุ
+         */
+        const CARD_ITEMS = [
+            { id: 'jasmine',   emoji: '🌼', label: 'ดอกมะลิ' },
+            { id: 'mango',     emoji: '🥭', label: 'มะม่วง' },
+            { id: 'elephant',  emoji: '🐘', label: 'ช้าง' },
+            { id: 'banana',    emoji: '🍌', label: 'กล้วย' },
+            { id: 'umbrella',  emoji: '☂️', label: 'ร่ม' },
+            { id: 'teapot',    emoji: '🫖', label: 'กาน้ำชา' },
+            { id: 'lotus',     emoji: '🪷', label: 'ดอกบัว' },
+            { id: 'orange',    emoji: '🍊', label: 'ผลส้ม' },
+            { id: 'cat',       emoji: '🐱', label: 'แมว' },
+            { id: 'sun',       emoji: '☀️', label: 'พระอาทิตย์' }
+        ];
+
+        // คีย์สำหรับบันทึกข้อมูลลง localStorage
+        const STORAGE_KEY_WINS = 'maejim_memory_wins_v1';
+        const STORAGE_KEY_HISTORY = 'maejim_memory_history_v1';
+
+        // ตัวแปรสถานะของเกม
+        let cards = [];
+        let flippedCards = [];
+        let matchedPairs = 0;
+        let isBoardLocked = false;
+        let isSoundEnabled = true;
+        let roundStartTime = null; // แอบเก็บเวลาเริ่มต้นในเบื้องหลัง (ไม่แสดงบนหน้าจอ)
+
+        // อ้างอิง Element ในหน้าเว็บ
+        const startScreen = document.getElementById('start-screen');
+        const gameScreen = document.getElementById('game-screen');
+        const gameBoard = document.getElementById('game-board');
+        const scoreDisplay = document.getElementById('score-display');
+        const victoryModal = document.getElementById('victory-modal');
+        
+        // อ้างอิงส่วนแสดงสถิติ
+        const homeTotalWins = document.getElementById('home-total-wins');
+        const historyContainer = document.getElementById('history-container');
+        const toggleHistoryBtn = document.getElementById('toggle-history-btn');
+        const victoryTimeDisplay = document.getElementById('victory-time-display');
+        const victoryTotalWins = document.getElementById('victory-total-wins');
+
+        // ปุ่มควบคุม
+        const startBtn = document.getElementById('start-btn');
+        const homeBtn = document.getElementById('home-btn');
+        const restartBtn = document.getElementById('restart-btn');
+        const playAgainBtn = document.getElementById('play-again-btn');
+        const victoryHomeBtn = document.getElementById('victory-home-btn');
+        const soundToggleBtns = document.querySelectorAll('.sound-toggle-btn');
+
+        /**
+         * ระบบจัดการข้อมูล localStorage (จำนวนครั้งที่สำเร็จ และประวัติเวลา)
+         */
+        function getSavedStats() {
+            try {
+                const totalWins = parseInt(localStorage.getItem(STORAGE_KEY_WINS) || '0', 10);
+                const historyRaw = localStorage.getItem(STORAGE_KEY_HISTORY);
+                const history = historyRaw ? JSON.parse(historyRaw) : [];
+                return {
+                    totalWins: isNaN(totalWins) ? 0 : totalWins,
+                    history: Array.isArray(history) ? history : []
+                };
+            } catch (e) {
+                console.warn('localStorage read error:', e);
+                return { totalWins: 0, history: [] };
+            }
+        }
+
+        function saveRoundResult(durationSeconds) {
+            try {
+                const stats = getSavedStats();
+                const newTotalWins = stats.totalWins + 1;
+                const newEntry = {
+                    round: newTotalWins,
+                    seconds: durationSeconds,
+                    timestamp: Date.now()
+                };
+                // เก็บประวัติล่าสุดไว้บนสุด (เก็บสูงสุด 30 รอบ)
+                const updatedHistory = [newEntry, ...stats.history].slice(0, 30);
+
+                localStorage.setItem(STORAGE_KEY_WINS, String(newTotalWins));
+                localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(updatedHistory));
+
+                return { totalWins: newTotalWins, history: updatedHistory };
+            } catch (e) {
+                console.warn('localStorage write error:', e);
+                return { totalWins: 1, history: [] };
+            }
+        }
+
+        /**
+         * แปลงจำนวนวินาทีเป็นข้อความภาษาไทยที่อ่านง่าย
+         * เช่น 85 -> "1 นาที 25 วินาที", 45 -> "45 วินาที"
+         */
+        function formatThaiDuration(totalSeconds) {
+            const safeSeconds = Math.max(1, Math.round(totalSeconds));
+            const mins = Math.floor(safeSeconds / 60);
+            const secs = safeSeconds % 60;
+
+            if (mins > 0) {
+                const secsText = secs < 10 ? `0${secs}` : `${secs}`;
+                return `${mins} นาที ${secsText} วินาที`;
+            }
+            return `${secs} วินาที`;
+        }
+
+        /**
+         * อัปเดตการแสดงผลสถิติในหน้าแรก
+         */
+        function renderHomeStats() {
+            const stats = getSavedStats();
+            homeTotalWins.textContent = stats.totalWins;
+
+            if (stats.history.length === 0) {
+                historyContainer.innerHTML = `
+                    <div class="text-center text-gray-500 py-3 font-medium">
+                        ยังไม่มีประวัติการเล่น<br>กด "เริ่มเล่นเลย" เพื่อเล่นรอบแรกค่ะ 😊
+                    </div>
+                `;
+                return;
+            }
+
+            historyContainer.innerHTML = stats.history.map((item) => `
+                <div class="flex items-center justify-between bg-amber-50/70 px-3 py-1.5 rounded-lg border border-amber-100">
+                    <span class="font-semibold text-teal-800">รอบที่ ${item.round}:</span>
+                    <span class="font-bold text-gray-800">${formatThaiDuration(item.seconds)}</span>
+                </div>
+            `).join('');
+        }
+
+        /**
+         * ระบบเสียง Web Audio API (นุ่มนวล สบายหู ไม่ใช้ไฟล์ภายนอก)
+         */
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                if (AudioContext) {
+                    audioCtx = new AudioContext();
+                }
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playFlipSound() {
+            if (!isSoundEnabled || !audioCtx) return;
+            try {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(360, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(480, audioCtx.currentTime + 0.08);
+                gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.09);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.09);
+            } catch (e) {}
+        }
+
+        function playMatchSound() {
+            if (!isSoundEnabled || !audioCtx) return;
+            try {
+                const notes = [523.25, 659.25]; // C5, E5
+                notes.forEach((freq, idx) => {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    const startTime = audioCtx.currentTime + (idx * 0.12);
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, startTime);
+                    gain.gain.setValueAtTime(0.001, startTime);
+                    gain.gain.linearRampToValueAtTime(0.15, startTime + 0.02);
+                    gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.45);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(startTime);
+                    osc.stop(startTime + 0.45);
+                });
+            } catch (e) {}
+        }
+
+        function playVictorySound() {
+            if (!isSoundEnabled || !audioCtx) return;
+            try {
+                // ทำนองฉลองสั้นๆ สดใส
+                const notes = [
+                    { f: 523.25, t: 0,    d: 0.25 }, // C5
+                    { f: 659.25, t: 0.14, d: 0.25 }, // E5
+                    { f: 783.99, t: 0.28, d: 0.25 }, // G5
+                    { f: 1046.5, t: 0.42, d: 0.65 }, // C6
+                    { f: 783.99, t: 0.72, d: 0.20 }, // G5
+                    { f: 1046.5, t: 0.88, d: 0.80 }  // C6
+                ];
+                notes.forEach(n => {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    const startTime = audioCtx.currentTime + n.t;
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(n.f, startTime);
+                    gain.gain.setValueAtTime(0.001, startTime);
+                    gain.gain.linearRampToValueAtTime(0.16, startTime + 0.03);
+                    gain.gain.exponentialRampToValueAtTime(0.001, startTime + n.d);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(startTime);
+                    osc.stop(startTime + n.d);
+                });
+            } catch (e) {}
+        }
+
+        /**
+         * ระบบเอฟเฟกต์พลุกระดาษ (Confetti) เต็มหน้าจอ
+         */
+        const confettiCanvas = document.getElementById('confetti-canvas');
+        const ctx = confettiCanvas.getContext('2d');
+        let confettiParticles = [];
+        let confettiAnimId = null;
+
+        function resizeConfettiCanvas() {
+            confettiCanvas.width = window.innerWidth;
+            confettiCanvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeConfettiCanvas);
+
+        function launchConfetti() {
+            resizeConfettiCanvas();
+            confettiParticles = [];
+            const colors = ['#F56565', '#ED8936', '#ECC94B', '#48BB78', '#38B2AC', '#4299E1', '#ED64A6'];
+            const count = 130;
+
+            for (let i = 0; i < count; i++) {
+                confettiParticles.push({
+                    x: Math.random() * confettiCanvas.width,
+                    y: Math.random() * -confettiCanvas.height * 0.5 - 20,
+                    w: Math.random() * 10 + 6,
+                    h: Math.random() * 6 + 4,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    speedY: Math.random() * 3.5 + 2.2,
+                    speedX: (Math.random() - 0.5) * 3,
+                    rotation: Math.random() * 360,
+                    rotationSpeed: (Math.random() - 0.5) * 10,
+                    opacity: 1
+                });
+            }
+
+            if (confettiAnimId) cancelAnimationFrame(confettiAnimId);
+            animateConfetti();
+        }
+
+        function animateConfetti() {
+            ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+            let activeCount = 0;
+
+            confettiParticles.forEach(p => {
+                p.y += p.speedY;
+                p.x += p.speedX + Math.sin(p.y * 0.02) * 0.8;
+                p.rotation += p.rotationSpeed;
+
+                if (p.y > confettiCanvas.height * 0.85) {
+                    p.opacity -= 0.015;
+                }
+
+                if (p.opacity > 0 && p.y < confettiCanvas.height + 20) {
+                    activeCount++;
+                    ctx.save();
+                    ctx.globalAlpha = Math.max(0, p.opacity);
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate((p.rotation * Math.PI) / 180);
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+                    ctx.restore();
+                }
+            });
+
+            if (activeCount > 0) {
+                confettiAnimId = requestAnimationFrame(animateConfetti);
+            } else {
+                ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+                confettiAnimId = null;
+            }
+        }
+
+        function stopConfetti() {
+            if (confettiAnimId) {
+                cancelAnimationFrame(confettiAnimId);
+                confettiAnimId = null;
+            }
+            ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+        }
+
+        /**
+         * สลับตำแหน่งการ์ดแบบ Fisher-Yates Shuffle
+         */
+        function shuffle(array) {
+            const arr = [...array];
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        /**
+         * เริ่มต้นหรือรีเซ็ตเกมใหม่
+         */
+        function initGame() {
+            initAudio();
+            stopConfetti();
+            
+            flippedCards = [];
+            matchedPairs = 0;
+            isBoardLocked = false;
+            scoreDisplay.textContent = '0';
+            victoryModal.classList.add('hidden');
+
+            // แอบเริ่มจับเวลาในเบื้องหลัง (ไม่แสดงบนหน้าจอ)
+            roundStartTime = Date.now();
+
+            const deck = [...CARD_ITEMS, ...CARD_ITEMS];
+            cards = shuffle(deck);
+
+            gameBoard.innerHTML = '';
+            cards.forEach((item, index) => {
+                const cardEl = document.createElement('div');
+                cardEl.className = 'card-container';
+                cardEl.dataset.index = index;
+                cardEl.dataset.id = item.id;
+
+                cardEl.innerHTML = `
+                    <div class="card-inner">
+                        <div class="card-front">
+                            <span class="text-2xl sm:text-3xl opacity-90">🌿</span>
+                            <span class="text-xs sm:text-sm font-semibold mt-1 opacity-95">กดเปิด</span>
+                        </div>
+                        <div class="card-back">
+                            <div class="card-emoji" aria-hidden="true">${item.emoji}</div>
+                            <div class="card-label">${item.label}</div>
+                        </div>
+                    </div>
+                `;
+
+                cardEl.addEventListener('click', () => handleCardClick(cardEl));
+                gameBoard.appendChild(cardEl);
+            });
+        }
+
+        function handleCardClick(cardEl) {
+            initAudio();
+            if (isBoardLocked) return;
+            if (cardEl.classList.contains('flipped') || cardEl.classList.contains('matched')) return;
+
+            cardEl.classList.add('flipped');
+            playFlipSound();
+            flippedCards.push(cardEl);
+
+            if (flippedCards.length === 2) {
+                checkForMatch();
+            }
+        }
+
+        function checkForMatch() {
+            isBoardLocked = true;
+            const [card1, card2] = flippedCards;
+            const isMatch = card1.dataset.id === card2.dataset.id;
+
+            if (isMatch) {
+                setTimeout(() => {
+                    card1.classList.add('matched');
+                    card2.classList.add('matched');
+                    playMatchSound();
+
+                    matchedPairs++;
+                    scoreDisplay.textContent = matchedPairs;
+                    flippedCards = [];
+                    isBoardLocked = false;
+
+                    // เมื่อจับคู่ครบทั้ง 10 คู่แล้ว
+                    if (matchedPairs === CARD_ITEMS.length) {
+                        const elapsedSeconds = (Date.now() - roundStartTime) / 1000;
+                        const updatedStats = saveRoundResult(elapsedSeconds);
+
+                        setTimeout(() => {
+                            victoryTimeDisplay.textContent = formatThaiDuration(elapsedSeconds);
+                            victoryTotalWins.textContent = updatedStats.totalWins;
+                            victoryModal.classList.remove('hidden');
+                            launchConfetti();
+                            playVictorySound();
+                        }, 450);
+                    }
+                }, 300);
+            } else {
+                // เปิดค้างไว้ 1.2 วินาทีก่อนคว่ำกลับเพื่อให้ทันจำตำแหน่ง
+                setTimeout(() => {
+                    card1.classList.remove('flipped');
+                    card2.classList.remove('flipped');
+                    flippedCards = [];
+                    isBoardLocked = false;
+                }, 1200);
+            }
+        }
+
+        /**
+         * ซิงค์สถานะปุ่มเปิด/ปิดเสียงทุกปุ่มบนหน้าเว็บ
+         */
+        function updateSoundButtons() {
+            soundToggleBtns.forEach(btn => {
+                const icon = btn.querySelector('.sound-icon');
+                const text = btn.querySelector('.sound-text');
+                if (isSoundEnabled) {
+                    icon.textContent = '🔊';
+                    text.textContent = 'เสียงเปิด';
+                    btn.classList.remove('bg-gray-200', 'text-gray-600', 'border-gray-300');
+                    btn.classList.add('bg-amber-100', 'text-amber-900', 'border-amber-300');
+                } else {
+                    icon.textContent = '🔇';
+                    text.textContent = 'เสียงปิด';
+                    btn.classList.remove('bg-amber-100', 'text-amber-900', 'border-amber-300');
+                    btn.classList.add('bg-gray-200', 'text-gray-600', 'border-gray-300');
+                }
+            });
+        }
+
+        function toggleSound() {
+            isSoundEnabled = !isSoundEnabled;
+            updateSoundButtons();
+            if (isSoundEnabled) {
+                initAudio();
+                playFlipSound();
+            }
+        }
+
+        function goToHomeScreen() {
+            stopConfetti();
+            victoryModal.classList.add('hidden');
+            gameScreen.classList.add('hidden');
+            renderHomeStats();
+            startScreen.classList.remove('hidden');
+        }
+
+        // ผูก Event ให้ปุ่มต่างๆ
+        startBtn.addEventListener('click', () => {
+            startScreen.classList.add('hidden');
+            gameScreen.classList.remove('hidden');
+            initGame();
+        });
+
+        homeBtn.addEventListener('click', goToHomeScreen);
+        victoryHomeBtn.addEventListener('click', goToHomeScreen);
+        restartBtn.addEventListener('click', initGame);
+        playAgainBtn.addEventListener('click', initGame);
+
+        soundToggleBtns.forEach(btn => {
+            btn.addEventListener('click', toggleSound);
+        });
+
+        toggleHistoryBtn.addEventListener('click', () => {
+            const isHidden = historyContainer.classList.toggle('hidden');
+            toggleHistoryBtn.textContent = isHidden ? 'ดูประวัติ' : 'ซ่อนประวัติ';
+        });
+
+        // โหลดสถิติทันทีเมื่อเปิดหน้าเว็บ
+        renderHomeStats();
+    </script>
+</body>
+</html>
